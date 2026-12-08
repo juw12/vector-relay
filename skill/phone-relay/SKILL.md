@@ -101,7 +101,7 @@ in phone mode puts itself there with `step`:
   in the browser here, already linked, on All chats. `RELAY board` prints the same list as text:
   use that to answer "what are my chats doing" in the chat.
 - A step travels sealed like everything else, and the same rule holds: no passwords, keys,
-  tokens or codes in it.
+  tokens or sign-in codes in it (a bot's link code may be in it, see While you work).
 - He takes a row off the list himself: on the page, open the row, **Remove from the list**, tap
   again. When he asks you to do it ("remove that chat from the relay", "clean up the list"):
   `RELAY board --ids` prints each row's id, `RELAY remove <id>` removes it, `RELAY remove` lists
@@ -121,7 +121,11 @@ in phone mode puts itself there with `step`:
   to a `say`. It is made smaller for the trip (1600 px). Other files do not travel: give the full
   path on the PC and say what is in it.
 - Something failed and you need him: `RELAY say --chat <id> --kind error "<what, and what you need>"`
-- Do not post passwords, keys, tokens or codes to the phone.
+- Do not post passwords, keys, tokens or sign-in codes (CAPTCHA, e-mail or two-factor codes, this
+  relay's 4-digit pairing code) to the phone.
+- The one exception (Juwen, 2026-12-07): the **link code of one of his own bots** (what is typed
+  after `/link`, and its one-tap `https://t.me/<bot>?start=<code>` link). Post it in the result, so
+  he can tap it on the phone. A bot's token and webhook secret stay out, as before.
 - Also write the normal reply in the chat. The phone is a second screen, not the only one.
 
 ## Wait for the next prompt (only when he says "wait for my phone")
