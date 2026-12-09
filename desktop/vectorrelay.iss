@@ -18,7 +18,7 @@
 #endif
 
 [Setup]
-AppId={{E81247BA-698B-569E-A6DE-E1E1C366EEFB}
+AppId={{A89180CC-4B61-5770-A2BA-F1531E88B61D}
 AppName=VectorRelay
 AppVersion={#AppVersion}
 AppVerName=VectorRelay {#AppVersion}
