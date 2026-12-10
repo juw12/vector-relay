@@ -1,6 +1,7 @@
 ; VectorRelay for Windows - per-user installer (no admin rights). build.py compiles it with:
 ;   iscc /DAppVersion=1.0.0 /DSourceDir=<dist\VectorRelay> /DOutputDir=<dist> /DIconFile=<build\vectorrelay.ico> vectorrelay.iss
-; Installs to %LOCALAPPDATA%\Programs\VectorRelay, adds VectorRelay to the Start menu (and optionally the desktop) and lists it
+; Installs to %LOCALAPPDATA%\Programs\VectorRelay (to "VectorRelay Desktop" next to it where that folder is already used by
+; something else), adds VectorRelay to the Start menu (and optionally the desktop) and lists it
 ; in Settings > Apps. The window keeps its data (what you saved in it) in %LOCALAPPDATA%\VectorRelay, which
 ; uninstalling leaves in place so a reinstall finds it again.
 
@@ -25,7 +26,7 @@ AppVerName=VectorRelay {#AppVersion}
 AppPublisher=Juwen Lie
 AppPublisherURL=https://vector-relay.pages.dev/
 AppSupportURL=https://github.com/juw12/vector-relay
-DefaultDirName={autopf}\VectorRelay
+DefaultDirName={code:InstallFolder}
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -62,6 +63,34 @@ Filename: "{app}\VectorRelay.exe"; Description: "{cm:LaunchProgram,VectorRelay}"
 Filename: "{app}\VectorRelay.exe"; Parameters: "--stop"; Flags: runhidden waituntilterminated; RunOnceId: "StopVectorRelay"
 
 [Code]
+function HasFiles(const Folder: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := False;
+  if FindFirst(Folder + '\*', Found) then
+  begin
+    try
+      repeat
+        if (Found.Name <> '.') and (Found.Name <> '..') then
+          Result := True;
+      until Result or not FindNext(Found);
+    finally
+      FindClose(Found);
+    end;
+  end;
+end;
+
+function InstallFolder(Param: String): String;
+begin
+  { %LOCALAPPDATA%\Programs\VectorRelay. Where that folder already holds something that is not this app (the
+    VectorRelay relay keeps its Python files there: juw12/projects#176), this app goes to "VectorRelay Desktop" next to
+    it. An update stays in the folder the app was installed to. }
+  Result := ExpandConstant('{autopf}\VectorRelay');
+  if HasFiles(Result) and not FileExists(Result + '\VectorRelay.exe') then
+    Result := Result + ' Desktop';
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;

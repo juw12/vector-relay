@@ -19,10 +19,10 @@ on:
   workflow_dispatch:
     inputs:
       systems:
-        description: Which apps to build (windows = Windows alone, the release keeps its Mac files)
+        description: Which apps to build (windows = Windows alone, mac = the Mac apps alone; the release keeps the files that were not built)
         type: choice
         default: all
-        options: [all, windows]
+        options: [all, windows, mac]
 
 permissions:
   contents: read
@@ -36,9 +36,10 @@ jobs:
     name: Desktop (${{ matrix.name }})
     strategy:
       fail-fast: false
-      # All of them, unless it was started by hand for Windows alone (then the release keeps its Mac files).
+      # All of them, unless it was started by hand for Windows alone or the Mac apps alone (then the release keeps
+      # the files of the other system).
       matrix:
-        include: ${{ fromJSON(inputs.systems == 'windows' && '[{"name":"Windows","os":"windows-latest"}]' || '[{"name":"Windows","os":"windows-latest"},{"name":"macOS Apple silicon","os":"macos-15"},{"name":"macOS Intel","os":"macos-15-intel"}]') }}
+        include: ${{ fromJSON(inputs.systems == 'windows' && '[{"name":"Windows","os":"windows-latest"}]' || inputs.systems == 'mac' && '[{"name":"macOS Apple silicon","os":"macos-15"},{"name":"macOS Intel","os":"macos-15-intel"}]' || '[{"name":"Windows","os":"windows-latest"},{"name":"macOS Apple silicon","os":"macos-15"},{"name":"macOS Intel","os":"macos-15-intel"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -107,6 +108,38 @@ jobs:
           if (Test-Path $folder) { throw "Uninstalling left files behind: $((Get-ChildItem $folder -Recurse -File -Name) -join ', ')" }
           foreach ($link in $shortcuts) { if (Test-Path $link) { throw "Uninstalling left a shortcut: $link" } }
           Write-Host 'Installed, ran and uninstalled cleanly'
+      - name: Install where the VectorRelay folder is already used by something else (it must be left alone)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # juw12/projects#176: the VectorRelay relay keeps its Python files in Programs\VectorRelay.
+          $setup = Resolve-Path 'desktop/dist/VectorRelay-Windows-Setup.exe'
+          $theirs = Join-Path $env:LOCALAPPDATA 'Programs\VectorRelay'
+          if (Test-Path $theirs) { throw "$theirs is still there after the uninstall above" }
+          New-Item -ItemType Directory $theirs | Out-Null
+          $file = Join-Path $theirs 'vector_relay.py'
+          Set-Content $file 'print("the relay")'
+          $before = (Get-FileHash $file).Hash
+          $process = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          if ($process.ExitCode -ne 0) { throw "Setup failed with exit code $($process.ExitCode)" }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\VectorRelay Desktop\VectorRelay.exe'
+          if (-not (Test-Path $app)) { throw "VectorRelay.exe was not installed to $app" }
+          $names = (Get-ChildItem $theirs -Force -Name) -join ', '
+          if ($names -ne 'vector_relay.py') { throw "Installing wrote into the other folder: $names" }
+          $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            Get-ItemProperty | Where-Object DisplayName -eq 'VectorRelay'
+          if ($entry.InstallLocation.TrimEnd('\') -ne (Split-Path $app)) { throw "Settings > Apps points at $($entry.InstallLocation)" }
+          Start-Process -FilePath $entry.UninstallString.Trim('"') -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          for ($i = 0; $i -lt 60 -and (Test-Path $app); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $app) { throw 'Uninstalling left VectorRelay.exe behind' }
+          $folder = Split-Path $app
+          for ($i = 0; $i -lt 20 -and (Test-Path $folder); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $folder) { throw "Uninstalling left files behind: $((Get-ChildItem $folder -Recurse -File -Name) -join ', ')" }
+          $names = (Get-ChildItem $theirs -Force -Name) -join ', '
+          if ($names -ne 'vector_relay.py' -or (Get-FileHash $file).Hash -ne $before) { throw "The other folder changed: $names" }
+          Remove-Item $theirs -Recurse
+          Write-Host 'The other folder was left alone; this app used VectorRelay Desktop'
       - name: Check the Mac app and disk image
         if: runner.os == 'macOS'
         run: |
